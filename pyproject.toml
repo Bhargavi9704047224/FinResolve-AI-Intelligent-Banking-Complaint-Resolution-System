@@ -1,16 +1,17 @@
-
 [project]
 name = "finresolve-ai"
 version = "1.0.0"
 requires-python = ">=3.10"
 
 dependencies = [
+    "pandas",
+    "numpy",
+    "scikit-learn==1.6.1",
+    "nltk",
+    "joblib",
     "fastapi",
     "uvicorn",
-    "nltk",
-    "scikit-learn==1.6.1",
-    "joblib",
-    "numpy",
-    "pandas",
+    "streamlit",
+    "requests",
     "pydantic"
 ]
