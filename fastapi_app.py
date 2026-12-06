@@ -2,225 +2,288 @@
 # ============================================================
 # FINRESOLVE AI
 # INTELLIGENT BANKING COMPLAINT CLASSIFICATION
-# AND PRIORITIZATION - FASTAPI BACKEND
+# AND PRIORITIZATION RECOMMENDATION
+# FASTAPI BACKEND
 # ============================================================
 
-import re
-import sys
 import os
+import re
 import joblib
 import nltk
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-
-from nltk.tokenize import word_tokenize
 from nltk.corpus import stopwords
-from nltk.stem import WordNetLemmatizer
+from nltk.stem import PorterStemmer
 
-# ============================================================
-# 1. NLTK RESOURCES
-# ============================================================
+# ------------------------------------------------------------
+# 1. PROJECT PATHS
+# ------------------------------------------------------------
 
-# Use NLTK data bundled with the project.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+MODEL_PATH = os.path.join(BASE_DIR, "model.pkl")
 NLTK_DATA_PATH = os.path.join(BASE_DIR, "nltk_data")
 
+# Load NLTK resources bundled with the project
 nltk.data.path.insert(0, NLTK_DATA_PATH)
+
+# ------------------------------------------------------------
+# 2. LOAD PREPROCESSING RESOURCES
+# ------------------------------------------------------------
 
 try:
     stop_words = set(stopwords.words("english"))
-    lemmatizer = WordNetLemmatizer()
+    stemmer = PorterStemmer()
 
-    # Verify required resources exist
-    lemmatizer.lemmatize("complaints")
-    word_tokenize("banking complaint")
-
-except LookupError as e:
+except LookupError as error:
     raise RuntimeError(
-        "Required NLTK resources are missing. "
-        "Include stopwords, punkt and wordnet in nltk_data."
-    ) from e
+        "NLTK stopwords not found. Add the nltk_data/corpora/stopwords "
+        "folder to your project and redeploy."
+    ) from error
 
-
-# ============================================================
-# 2. NLTK PREPROCESSING
-# ============================================================
-
-def preprocess_text(text):
-
-    text = str(text).lower()
-
-    # Remove URLs
-    text = re.sub(r'http\S+|www\S+', '', text)
-
-    # Remove special characters and numbers
-    text = re.sub(r'[^a-z\s]', ' ', text)
-
-    # Tokenization
-    tokens = word_tokenize(text)
-
-    # Stopword removal
-    tokens = [
-        word for word in tokens
-        if word not in stop_words
-    ]
-
-    # Lemmatization
-    tokens = [
-        lemmatizer.lemmatize(word)
-        for word in tokens
-    ]
-
-    return ' '.join(tokens)
-
-
-def preprocess_batch(texts):
-
-    return [
-        preprocess_text(text)
-        for text in texts
-    ]
-
-
-# ============================================================
-# 3. FIX PICKLE FUNCTION REFERENCES
-# ============================================================
-
-sys.modules['__main__'].preprocess_text = preprocess_text
-sys.modules['__main__'].preprocess_batch = preprocess_batch
-
-
-# ============================================================
-# 4. LOAD SAVED ML PIPELINE
-# ============================================================
-
-MODEL_PATH = os.path.join(BASE_DIR, "model.pkl")
+# ------------------------------------------------------------
+# 3. LOAD TRAINED MODEL
+# ------------------------------------------------------------
 
 try:
     model = joblib.load(MODEL_PATH)
-except Exception as e:
-    raise RuntimeError(f"Could not load model.pkl: {e}") from e
+except Exception as error:
+    raise RuntimeError(
+        f"Could not load model.pkl: {error}"
+    ) from error
 
-
-# ============================================================
-# 5. CREATE FASTAPI APPLICATION
-# ============================================================
+# ------------------------------------------------------------
+# 4. FASTAPI INITIALIZATION
+# ------------------------------------------------------------
 
 app = FastAPI(
-    title="FinResolve AI - Banking Complaint Classification API",
-    description="Intelligent Banking Complaint Classification and Prioritization",
-    version="1.0"
+    title="FinResolve AI",
+    description=(
+        "Intelligent Banking Complaint Classification "
+        "and Prioritization Recommendation System"
+    ),
+    version="1.0.0"
 )
 
+# ------------------------------------------------------------
+# 5. REQUEST SCHEMA
+# ------------------------------------------------------------
 
-# ============================================================
-# 6. INPUT SCHEMA
-# ============================================================
-
-class ComplaintInput(BaseModel):
-
-    complaint_text: str = Field(
+class ComplaintRequest(BaseModel):
+    complaint: str = Field(
         ...,
         min_length=5,
-        description="Customer banking complaint"
+        description="Enter the banking complaint narrative"
     )
 
+# ------------------------------------------------------------
+# 6. TEXT PREPROCESSING
+# ------------------------------------------------------------
 
-# ============================================================
-# 7. PRIORITY MAPPING
-# ============================================================
+def preprocess_text(text: str) -> str:
 
-priority_mapping = {
+    text = text.lower()
 
-    "Fraud & Identity Theft": "Critical",
+    # Remove URLs
+    text = re.sub(r"http\S+|www\S+", " ", text)
 
-    "Credit Reporting": "High",
+    # Remove numbers and special characters
+    text = re.sub(r"[^a-zA-Z\s]", " ", text)
 
-    "Debt Collection": "High",
+    # Remove extra spaces
+    words = text.split()
 
-    "Mortgage Issues": "High",
+    # Remove stopwords and apply stemming
+    words = [
+        stemmer.stem(word)
+        for word in words
+        if word not in stop_words
+    ]
 
-    "Loan Repayment & Servicing": "High",
+    return " ".join(words)
 
-    "Bank Account & Deposits": "Medium",
+# ------------------------------------------------------------
+# 7. COMPLAINT PRIORITY RECOMMENDATION
+# ------------------------------------------------------------
 
-    "Credit Card Issues": "Medium",
+def get_priority(category: str):
 
-    "Payments, Fees & Transactions": "Medium",
+    priority_mapping = {
+        "Fraud & Identity Theft": {
+            "priority": "Critical",
+            "recommendation": (
+                "Escalate immediately to the fraud investigation team. "
+                "Review suspicious transactions and take appropriate "
+                "account-protection measures."
+            )
+        },
 
-    "Loans & Lending": "Medium",
+        "Mortgage Issues": {
+            "priority": "High",
+            "recommendation": (
+                "Forward the complaint to the mortgage resolution team "
+                "for urgent review of loan and payment-related concerns."
+            )
+        },
 
-    "Customer Service & Other Issues": "Low"
-}
+        "Debt Collection": {
+            "priority": "High",
+            "recommendation": (
+                "Review collection practices, verify outstanding balances, "
+                "and forward the complaint to the debt resolution team."
+            )
+        },
 
+        "Credit Reporting": {
+            "priority": "High",
+            "recommendation": (
+                "Verify the reported credit information and investigate "
+                "any inaccurate entries with the credit reporting team."
+            )
+        },
 
-# ============================================================
-# 8. HOME ENDPOINT
-# ============================================================
+        "Bank Account & Deposits": {
+            "priority": "Medium",
+            "recommendation": (
+                "Review account activity, transaction records, and "
+                "deposit-related concerns."
+            )
+        },
+
+        "Payments, Fees & Transactions": {
+            "priority": "Medium",
+            "recommendation": (
+                "Verify transaction details, investigate disputed charges, "
+                "and check applicable fees."
+            )
+        },
+
+        "Loan Repayment & Servicing": {
+            "priority": "Medium",
+            "recommendation": (
+                "Review repayment history, loan statements, and servicing "
+                "records to identify the issue."
+            )
+        },
+
+        "Credit Card Issues": {
+            "priority": "Medium",
+            "recommendation": (
+                "Review credit card transactions, billing statements, "
+                "and disputed charges."
+            )
+        },
+
+        "Loans & Lending": {
+            "priority": "Medium",
+            "recommendation": (
+                "Forward the complaint to the lending team to review "
+                "loan terms, application status, and related concerns."
+            )
+        },
+
+        "Customer Service & Other Issues": {
+            "priority": "Normal",
+            "recommendation": (
+                "Forward the complaint to customer support for review "
+                "and resolution."
+            )
+        }
+    }
+
+    return priority_mapping.get(
+        category,
+        {
+            "priority": "Normal",
+            "recommendation": (
+                "Forward the complaint to the appropriate support team "
+                "for manual review."
+            )
+        }
+    )
+
+# ------------------------------------------------------------
+# 8. ROOT ENDPOINT
+# ------------------------------------------------------------
 
 @app.get("/")
 def home():
 
     return {
-        "project": "FinResolve AI",
-        "message": "Banking Complaint Classification API",
-        "status": "Running Successfully"
+        "message": "Welcome to FinResolve AI",
+        "status": "API is running",
+        "docs": "/docs"
     }
 
-
-# ============================================================
-# 9. PREDICTION ENDPOINT
-# ============================================================
-
-@app.post("/predict")
-def predict(data: ComplaintInput):
-
-    complaint = data.complaint_text.strip()
-
-    if not complaint:
-
-        raise HTTPException(
-            status_code=400,
-            detail="Complaint text cannot be empty"
-        )
-
-    try:
-
-        # Predict complaint category
-        # Pipeline automatically performs:
-        # NLTK preprocessing -> TF-IDF -> Linear SVM
-
-        prediction = model.predict([complaint])[0]
-
-        # Assign priority
-        priority = priority_mapping.get(
-            str(prediction),
-            "Unclassified"
-        )
-
-        return {
-            "complaint_text": complaint,
-            "output_label": str(prediction),
-            "priority_level": priority
-        }
-
-    except Exception as e:
-
-        raise HTTPException(
-            status_code=500,
-            detail=f"Prediction failed: {str(e)}"
-        )
-
-
-# ============================================================
-# 10. API HEALTH CHECK
-# ============================================================
+# ------------------------------------------------------------
+# 9. HEALTH CHECK
+# ------------------------------------------------------------
 
 @app.get("/health")
-def health():
+def health_check():
 
     return {
         "status": "healthy",
-        "model_loaded": model is not None
+        "model_loaded": model is not None,
+        "preprocessing_loaded": stop_words is not None
     }
+
+# ------------------------------------------------------------
+# 10. COMPLAINT PREDICTION
+# ------------------------------------------------------------
+
+@app.post("/predict")
+def predict_complaint(request: ComplaintRequest):
+
+    try:
+
+        complaint = request.complaint.strip()
+
+        if not complaint:
+            raise HTTPException(
+                status_code=400,
+                detail="Complaint cannot be empty."
+            )
+
+        # Preprocess complaint
+        processed_complaint = preprocess_text(complaint)
+
+        if not processed_complaint:
+            raise HTTPException(
+                status_code=400,
+                detail="Please enter a meaningful complaint."
+            )
+
+        # Predict category
+        prediction = model.predict([processed_complaint])[0]
+
+        category = str(prediction)
+
+        # Generate priority and recommendation
+        result = get_priority(category)
+
+        return {
+            "success": True,
+            "original_complaint": complaint,
+            "predicted_category": category,
+            "priority": result["priority"],
+            "recommendation": result["recommendation"]
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prediction failed: {str(error)}"
+        )
+
+# ------------------------------------------------------------
+# 11. RUN LOCALLY
+# ------------------------------------------------------------
+
+# Run using:
+# uvicorn fastapi_app:app --reload
