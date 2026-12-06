@@ -1,4 +1,5 @@
 
+
 [project]
 name = "finresolve-ai"
 version = "1.0.0"
@@ -11,6 +12,6 @@ dependencies = [
     "scikit-learn==1.6.1",
     "joblib",
     "numpy",
-    "scipy",
+    "pandas",
     "pydantic"
 ]
