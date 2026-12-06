@@ -17,7 +17,8 @@ from nltk.tokenize import word_tokenize
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
 
-
+nltk.download('stopwords', quiet=True)
+nltk.download('punkt', quiet=True)
 # ============================================================
 # 1. NLTK RESOURCES
 # ============================================================
