@@ -37,7 +37,7 @@ ResolveFi AI is a Machine Learning-based application that classifies banking cus
 ## Model Performance
 Best Model: Linear SVM
 
-Accuracy: 84.00%
+Accuracy: 84.99%
 
 Macro F1-Score: 0.6373
 
