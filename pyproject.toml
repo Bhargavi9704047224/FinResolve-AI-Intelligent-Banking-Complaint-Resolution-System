@@ -1,9 +1,8 @@
 
-
 [project]
 name = "finresolve-ai"
 version = "1.0.0"
-requires-python = ">=3.10"
+requires-python = ">=3.10,<3.13"
 
 dependencies = [
     "fastapi",
@@ -12,6 +11,9 @@ dependencies = [
     "scikit-learn==1.6.1",
     "joblib",
     "numpy",
-    "pandas",
+    "scipy",
     "pydantic"
 ]
+
+[tool.vercel]
+entrypoint = "fastapi_app:app"
