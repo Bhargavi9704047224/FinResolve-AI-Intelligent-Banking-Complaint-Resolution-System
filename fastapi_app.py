@@ -7,8 +7,9 @@
 
 import re
 import sys
-import nltk
+import os
 import joblib
+import nltk
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -17,14 +18,29 @@ from nltk.tokenize import word_tokenize
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
 
-nltk.download('stopwords', quiet=True)
-nltk.download('punkt', quiet=True)
 # ============================================================
 # 1. NLTK RESOURCES
 # ============================================================
 
-stop_words = set(stopwords.words('english'))
-lemmatizer = WordNetLemmatizer()
+# Use NLTK data bundled with the project.
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+NLTK_DATA_PATH = os.path.join(BASE_DIR, "nltk_data")
+
+nltk.data.path.insert(0, NLTK_DATA_PATH)
+
+try:
+    stop_words = set(stopwords.words("english"))
+    lemmatizer = WordNetLemmatizer()
+
+    # Verify required resources exist
+    lemmatizer.lemmatize("complaints")
+    word_tokenize("banking complaint")
+
+except LookupError as e:
+    raise RuntimeError(
+        "Required NLTK resources are missing. "
+        "Include stopwords, punkt and wordnet in nltk_data."
+    ) from e
 
 
 # ============================================================
@@ -72,7 +88,6 @@ def preprocess_batch(texts):
 # ============================================================
 
 sys.modules['__main__'].preprocess_text = preprocess_text
-
 sys.modules['__main__'].preprocess_batch = preprocess_batch
 
 
@@ -80,7 +95,12 @@ sys.modules['__main__'].preprocess_batch = preprocess_batch
 # 4. LOAD SAVED ML PIPELINE
 # ============================================================
 
-model = joblib.load("model.pkl")
+MODEL_PATH = os.path.join(BASE_DIR, "model.pkl")
+
+try:
+    model = joblib.load(MODEL_PATH)
+except Exception as e:
+    raise RuntimeError(f"Could not load model.pkl: {e}") from e
 
 
 # ============================================================
@@ -180,13 +200,9 @@ def predict(data: ComplaintInput):
         )
 
         return {
-
             "complaint_text": complaint,
-
             "output_label": str(prediction),
-
             "priority_level": priority
-
         }
 
     except Exception as e:
