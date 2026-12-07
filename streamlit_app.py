@@ -13,6 +13,12 @@ st.set_page_config(
 )
 
 # ==========================================
+# FASTAPI BACKEND URL
+# ==========================================
+
+API_URL = "https://finresolve-ai-intelligent-banking.onrender.com/predict"
+
+# ==========================================
 # CUSTOM CSS
 # ==========================================
 
@@ -79,6 +85,9 @@ st.markdown("""
 if "result" not in st.session_state:
     st.session_state.result = None
 
+if "complaint_input" not in st.session_state:
+    st.session_state.complaint_input = ""
+
 # ==========================================
 # HEADER
 # ==========================================
@@ -89,7 +98,9 @@ st.markdown(
 )
 
 st.markdown(
-    '<div class="subtitle">Intelligent Banking Complaint Classification & Prioritization System</div>',
+    '<div class="subtitle">'
+    'Intelligent Banking Complaint Classification & Prioritization System'
+    '</div>',
     unsafe_allow_html=True
 )
 
@@ -130,6 +141,10 @@ with st.sidebar:
         "Powered by Python, NLTK, Scikit-learn, FastAPI and Streamlit"
     )
 
+    st.markdown("---")
+
+    st.caption("Backend: Render | Frontend: Streamlit")
+
 # ==========================================
 # USER INPUT
 # ==========================================
@@ -138,7 +153,10 @@ st.subheader("📝 Submit Your Banking Complaint")
 
 complaint_text = st.text_area(
     "Describe your banking issue",
-    placeholder="Example: Someone used my bank account without my permission and transferred my money...",
+    placeholder=(
+        "Example: Someone used my bank account without my permission "
+        "and transferred my money..."
+    ),
     height=150,
     key="complaint_input"
 )
@@ -160,13 +178,11 @@ if reset:
     st.session_state.result = None
     st.session_state.complaint_input = ""
 
-    st.rerun() if hasattr(st, "rerun") else st.experimental_rerun()
+    st.rerun()
 
 # ==========================================
 # FASTAPI CONNECTION
 # ==========================================
-
-API_URL = "https://finresolve-ai-intelligent-banking.onrender.com/docs#/default/predict_predict_post"
 
 if analyze:
 
@@ -176,16 +192,21 @@ if analyze:
 
     else:
 
+        # Clear previous result before new prediction
+        st.session_state.result = None
+
         try:
 
-            with st.spinner("🤖 AI is analyzing your complaint..."):
+            with st.spinner(
+                "🤖 AI is analyzing your complaint..."
+            ):
 
                 response = requests.post(
                     API_URL,
                     json={
-                        "complaint_text": complaint_text
+                        "complaint_text": complaint_text.strip()
                     },
-                    timeout=60
+                    timeout=120
                 )
 
             if response.status_code == 200:
@@ -195,21 +216,33 @@ if analyze:
             else:
 
                 st.error(
-                    "API Error: {} - {}".format(
-                        response.status_code,
-                        response.text
-                    )
+                    f"API Error: {response.status_code} - "
+                    f"{response.text}"
                 )
 
         except requests.exceptions.ConnectionError:
 
             st.error(
-                "Unable to connect to FastAPI. Start your backend first."
+                "Unable to connect to FastAPI backend. "
+                "Please check your Render deployment."
+            )
+
+        except requests.exceptions.Timeout:
+
+            st.error(
+                "API request timed out. "
+                "Your Render backend may be starting. Please try again."
             )
 
         except requests.exceptions.RequestException as e:
 
-            st.error("Request failed: {}".format(e))
+            st.error(f"Request failed: {e}")
+
+        except ValueError:
+
+            st.error(
+                "Invalid response received from the FastAPI backend."
+            )
 
 # ==========================================
 # DISPLAY RESULTS
@@ -219,8 +252,15 @@ if st.session_state.result is not None:
 
     result = st.session_state.result
 
-    output_label = result.get("output_label", "Unknown")
-    priority_level = result.get("priority_level", "Unknown")
+    output_label = result.get(
+        "output_label",
+        "Unknown"
+    )
+
+    priority_level = result.get(
+        "priority_level",
+        "Unknown"
+    )
 
     st.markdown("---")
 
@@ -230,21 +270,29 @@ if st.session_state.result is not None:
 
     col1, col2 = st.columns(2)
 
+    # ======================================
+    # PREDICTED CATEGORY
+    # ======================================
+
     with col1:
 
         st.markdown(
-            """
+            f"""
             <div class="result-card">
                 <div class="result-heading">
                     Predicted Complaint Category
                 </div>
                 <div class="result-value">
-                    {}
+                    {output_label}
                 </div>
             </div>
-            """.format(output_label),
+            """,
             unsafe_allow_html=True
         )
+
+    # ======================================
+    # PRIORITY LEVEL
+    # ======================================
 
     with col2:
 
@@ -261,20 +309,20 @@ if st.session_state.result is not None:
         )
 
         st.markdown(
-            """
+            f"""
             <div class="result-card">
                 <div class="result-heading">
                     Priority Level
                 </div>
                 <div style="
-                    color:{};
+                    color:{priority_color};
                     font-size:26px;
                     font-weight:bold;
                     margin-top:12px;">
-                    {}
+                    {priority_level}
                 </div>
             </div>
-            """.format(priority_color, priority_level),
+            """,
             unsafe_allow_html=True
         )
 
@@ -286,7 +334,12 @@ if st.session_state.result is not None:
 
     st.subheader("📄 Submitted Complaint")
 
-    st.info(result.get("complaint_text", complaint_text))
+    st.info(
+        result.get(
+            "complaint_text",
+            complaint_text
+        )
+    )
 
     # ======================================
     # PRIORITY ALERT
@@ -356,11 +409,20 @@ if st.session_state.result is not None:
     st.subheader("💡 Recommended Next Action")
 
     st.write(
-        actions.get(
-            priority_level,
-            "Forward the complaint to the appropriate banking support team."
+        result.get(
+            "recommended_action",
+            actions.get(
+                priority_level,
+                "Forward the complaint to the appropriate banking support team."
+            )
         )
     )
+
+    # ======================================
+    # ADDITIONAL INFORMATION
+    # ======================================
+
+    st.markdown("---")
 
     st.caption(
         "AI-generated classification and priority are recommendations. "
@@ -374,6 +436,8 @@ if st.session_state.result is not None:
 st.markdown("---")
 
 st.markdown(
-    '<div class="footer">FinResolve AI | Intelligent Banking Complaint Management</div>',
+    '<div class="footer">'
+    'FinResolve AI | Intelligent Banking Complaint Management'
+    '</div>',
     unsafe_allow_html=True
 )
