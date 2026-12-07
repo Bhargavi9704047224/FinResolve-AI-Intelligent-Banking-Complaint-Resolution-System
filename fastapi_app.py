@@ -7,6 +7,7 @@
 
 import re
 import sys
+import os
 import nltk
 import joblib
 
@@ -17,14 +18,49 @@ from nltk.tokenize import word_tokenize
 from nltk.corpus import stopwords
 from nltk.stem import WordNetLemmatizer
 
-nltk.download('stopwords', quiet=True)
-nltk.download('punkt', quiet=True)
+
 # ============================================================
 # 1. NLTK RESOURCES
 # ============================================================
 
-stop_words = set(stopwords.words('english'))
-lemmatizer = WordNetLemmatizer()
+NLTK_DATA_PATH = "/opt/render/nltk_data"
+
+os.makedirs(NLTK_DATA_PATH, exist_ok=True)
+
+nltk.data.path.append(NLTK_DATA_PATH)
+
+resources = [
+    "stopwords",
+    "punkt",
+    "punkt_tab",
+    "wordnet",
+    "omw-1.4"
+]
+
+for resource in resources:
+    try:
+        nltk.download(
+            resource,
+            download_dir=NLTK_DATA_PATH,
+            quiet=True
+        )
+    except Exception as e:
+        print(f"NLTK download warning for {resource}: {e}")
+
+
+# Initialize NLTK objects
+
+try:
+    stop_words = set(stopwords.words("english"))
+    lemmatizer = WordNetLemmatizer()
+
+    # Verify WordNet is accessible
+    lemmatizer.lemmatize("complaints")
+
+except LookupError as e:
+    raise RuntimeError(
+        f"NLTK resources are missing: {e}"
+    )
 
 
 # ============================================================
@@ -80,7 +116,17 @@ sys.modules['__main__'].preprocess_batch = preprocess_batch
 # 4. LOAD SAVED ML PIPELINE
 # ============================================================
 
-model = joblib.load("model.pkl")
+try:
+
+    model = joblib.load("model.pkl")
+
+    print("ML model loaded successfully!")
+
+except Exception as e:
+
+    raise RuntimeError(
+        f"Failed to load model.pkl: {str(e)}"
+    )
 
 
 # ============================================================
@@ -89,7 +135,10 @@ model = joblib.load("model.pkl")
 
 app = FastAPI(
     title="FinResolve AI - Banking Complaint Classification API",
-    description="Intelligent Banking Complaint Classification and Prioritization",
+    description=(
+        "Intelligent Banking Complaint Classification "
+        "and Prioritization Recommendation System"
+    ),
     version="1.0"
 )
 
@@ -143,9 +192,13 @@ priority_mapping = {
 def home():
 
     return {
+
         "project": "FinResolve AI",
+
         "message": "Banking Complaint Classification API",
+
         "status": "Running Successfully"
+
     }
 
 
@@ -173,7 +226,8 @@ def predict(data: ComplaintInput):
 
         prediction = model.predict([complaint])[0]
 
-        # Assign priority
+        # Assign priority based on predicted category
+
         priority = priority_mapping.get(
             str(prediction),
             "Unclassified"
@@ -205,6 +259,42 @@ def predict(data: ComplaintInput):
 def health():
 
     return {
+
         "status": "healthy",
-        "model_loaded": model is not None
+
+        "model_loaded": model is not None,
+
+        "nltk_resources": "loaded"
+
+    }
+
+
+# ============================================================
+# 11. APPLICATION STATUS
+# ============================================================
+
+@app.get("/model-info")
+def model_info():
+
+    return {
+
+        "project": "FinResolve AI",
+
+        "model": "LinearSVC",
+
+        "vectorizer": "TF-IDF",
+
+        "preprocessing": [
+            "Lowercase conversion",
+            "URL removal",
+            "Special character removal",
+            "Tokenization",
+            "Stopword removal",
+            "WordNet lemmatization"
+        ],
+
+        "classification": "Banking Complaint Classification",
+
+        "prioritization": "Rule-Based Priority Mapping"
+
     }
