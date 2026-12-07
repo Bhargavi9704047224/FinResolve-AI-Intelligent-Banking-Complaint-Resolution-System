@@ -166,7 +166,7 @@ if reset:
 # FASTAPI CONNECTION
 # ==========================================
 
-API_URL = "http://127.0.0.1:8000/predict"
+API_URL = "https://finresolve-ai-intelligent-banking.onrender.com/docs#/default/predict_predict_post"
 
 if analyze:
 
